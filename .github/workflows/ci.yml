@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-type-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pipeline
+          POSTGRES_PASSWORD: pipeline
+          POSTGRES_DB: agentic_pipeline
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U pipeline -d agentic_pipeline"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install ".[dev]"
+
+      - name: Lint with ruff
+        run: ruff check src/ tests/
+
+      - name: Type check with mypy
+        run: mypy src/ --ignore-missing-imports
+
+      - name: Run tests with coverage
+        env:
+          DATABASE_URL: postgresql+asyncpg://pipeline:pipeline@localhost:5432/agentic_pipeline
+          DATABASE_URL_SYNC: postgresql+psycopg2://pipeline:pipeline@localhost:5432/agentic_pipeline
+          ANTHROPIC_API_KEY: sk-ant-test-fake-key
+          LOG_LEVEL: DEBUG
+        run: pytest --cov=src --cov-report=term-missing --cov-fail-under=80
